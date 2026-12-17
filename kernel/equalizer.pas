@@ -571,7 +571,8 @@ begin
     begin
      YFormula(nLeftOrigFrm);
      YFormula(nRightOrigFrm);
-//       YFormula(nExpansion);
+     { the expansion too: the unifier compares it }
+     YFormula(nExpansion);
     end;
   ikFrmVerum,ikFrmError: ;
   else
