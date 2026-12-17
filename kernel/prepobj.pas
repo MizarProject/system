@@ -519,6 +519,7 @@ type
    procedure FinishLastItem(fItm:PrepItemPtr); virtual;
    procedure StartBlockThesis; virtual;
    procedure FinishBlockThesis; virtual;
+   procedure ExpandEndedPrivates; virtual;
    procedure ProcessSchemeLabel; virtual;
 // new added by CzB
    procedure ProcessProposition; virtual;
@@ -1125,6 +1126,7 @@ end;
 
 procedure PrepBlockObj.StartBlockThesis; begin end;
 procedure PrepBlockObj.FinishBlockThesis; begin end;
+procedure PrepBlockObj.ExpandEndedPrivates; begin end;
 procedure PrepBlockObj.ProcessSchemeLabel; begin end;
 
 procedure KillPBlock;

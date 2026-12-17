@@ -548,6 +548,10 @@ procedure CopyTypeColl(const aSrc: MList; var aTrg: MList);
 function CopyExpTrm ( fTrm:TrmPtr ):TrmPtr;
 function CopyExpTyp(aTyp:TypPtr): TypPtr;
 function CopyExpFrm(fFrm:FrmPtr):FrmPtr;
+// the private functors and predicates with numbers up to these
+// are not expanded by CopyExpTrm, CopyExpTyp and CopyExpFrm
+var gKeptLocFuncNbr: integer = 0;
+    gKeptLocPredNbr: integer = 0;
 
 function OriginalNr( c:ConstructorsKind; aNr:integer ):integer;
 function AdjustedNr( c:ConstructorsKind; aNr:integer ):integer;
@@ -2454,7 +2458,12 @@ begin CompFrms:=0;
     begin
      lInt:=CompareInt(PredNr,PredFrmPtr(fFrm2)^.PredNr);
      if lInt <> 0 then begin CompFrms:=lInt; exit end;
-     CompFrms:=CompTrmLists(PredArgs,PredFrmPtr(fFrm2)^.PredArgs);
+     lInt:=CompTrmLists(PredArgs,PredFrmPtr(fFrm2)^.PredArgs);
+     // the same number can be that of another defpred, from a block
+     // that has ended, so the expansions are compared too
+     if (lInt = 0) and (FrmSort = ikFrmPrivPred) then
+      lInt:=CompFrms(LocPredFrmPtr(fFrm1)^.PredExp,LocPredFrmPtr(fFrm2)^.PredExp);
+     CompFrms:=lInt;
     end;
    ikFrmAttr:
     if gStrictCompare then
@@ -2536,7 +2545,13 @@ begin CompTrms:=0;
      begin
       lInt:=CompareInt(FuncNr,FuncTrmPtr(fTrm2)^.FuncNr);
       if lInt <> 0 then begin CompTrms:=lInt; exit end;
-      CompTrms:=CompTrmLists(FuncArgs,FuncTrmPtr(fTrm2)^.FuncArgs);
+      lInt:=CompTrmLists(FuncArgs,FuncTrmPtr(fTrm2)^.FuncArgs);
+      // as in CompFrms: the same number can be that of another deffunc
+      if (lInt = 0) and (TrmSort = ikTrmPrivFunc)
+         and (LocFuncTrmPtr(fTrm1)^.FuncExp^.TrmSort <> ikError)
+         and (LocFuncTrmPtr(fTrm2)^.FuncExp^.TrmSort <> ikError) then
+       lInt:=CompTrms(LocFuncTrmPtr(fTrm1)^.FuncExp,LocFuncTrmPtr(fTrm2)^.FuncExp);
+      CompTrms:=lInt;
      end;
    ikTrmFunctor:
     with FuncTrmPtr(fTrm1)^ do
@@ -3273,7 +3288,8 @@ begin
      new(PredFrmPtr,Init(FrmSort,PredFrmPtr(fFrm)^.PredNr,
                  CopyExpTrmList(PredFrmPtr(fFrm)^.PredArgs)));
    ikFrmPrivPred:
-    if LocPredFrmPtr(fFrm)^.PredExp^.FrmSort <> ikError then
+    if (LocPredFrmPtr(fFrm)^.PredExp^.FrmSort <> ikError)
+       and (PredFrmPtr(fFrm)^.PredNr > gKeptLocPredNbr) then
      CopyExpFrm:=CopyExpFrm(LocPredFrmPtr(fFrm)^.PredExp)
     else CopyExpFrm:=
      new(LocPredFrmPtr,Init(PredFrmPtr(fFrm)^.PredNr,
@@ -3313,7 +3329,8 @@ begin
      CopyExpTrm:=NewLocFuncTrm(TrmSort,FuncNr,CopyExpTrmList(FuncArgs));
    ikTrmPrivFunc:
     with FuncTrmPtr(fTrm)^ do
-     if LocFuncTrmPtr(fTrm)^.FuncExp^.TrmSort <> ikError then
+     if (LocFuncTrmPtr(fTrm)^.FuncExp^.TrmSort <> ikError)
+        and (FuncNr > gKeptLocFuncNbr) then
       CopyExpTrm:=CopyExpTrm(LocFuncTrmPtr(fTrm)^.FuncExp)
      else //CopyExpTrm:=NewLocFuncTrm(TrmSort,FuncNr,CopyExpTrmList(FuncArgs));
      with LocFuncTrmPtr(fTrm)^ do

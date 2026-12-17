@@ -109,7 +109,7 @@ type
   // other stuff
   procedure Parse_Thesis;
   procedure Parse_CaseOrSupposeItem(fItKind:CaseItemKind);
-  procedure Parse_BlockThesis;
+  procedure Parse_BlockThesis(fAtEnd:boolean);
   procedure Parse_CaseOrSupposeBlock(fBlKind:CaseBlKind; fDiffuse:boolean);
   procedure Parse_SimpleJustification;
   procedure Parse_AtSignProof;
@@ -883,7 +883,8 @@ elBlockThesis =
 // Any possible temporary thesis from diffuse block's body
 // is ignored here, since it might contain block-local constructs
 // (which might not exist any more here).
-procedure MPrepParser.Parse_BlockThesis;
+// fAtEnd: the thesis of a diffuse block, read at its end
+procedure MPrepParser.Parse_BlockThesis(fAtEnd:boolean);
 begin
  XMLASSERT( nSrc.nElKind = elBlockThesis);
  gPrBlockPtr^.StartBlockThesis;
@@ -894,7 +895,11 @@ begin
   while (nSrc.nElKind <> elThesis){ (nState = eEnd)} do nSrc.NextTag;
   nSrc.NextElementState;
  end;
- Parse_Formula;
+ // Parse_Formula, with the expansion before ProcessFormula
+ DisposeIfAssigned(nLastFormula);
+ with nSrc do nLastFormula:=In_Formula;
+ if fAtEnd then gPrBlockPtr^.ExpandEndedPrivates;
+ gPrBlockPtr^.ProcessFormula;
  gPrBlockPtr^.FinishBlockThesis;
  nSrc.NextElementState;
 end;
@@ -929,11 +934,11 @@ begin
  gPrBlockPtr^.CreateBlock(fBlKind);
  Parse_BlockPositionAndLabel;
  nSrc.NextElementState;
- if (not fDiffuse) then Parse_BlockThesis;
+ if (not fDiffuse) then Parse_BlockThesis(false);
  Parse_CaseOrSupposeItem(CaseFirstItemKind[fBlKind]);
  if not fDiffuse then Parse_Thesis;
  Parse_Reasoning(fDiffuse);
- if fDiffuse then Parse_BlockThesis;
+ if fDiffuse then Parse_BlockThesis(true);
  KillPBlock;
  nSrc.NextElementState;
 end; 
@@ -1005,7 +1010,7 @@ begin
  gPrBlockPtr^.CreateBlock(blCaseList);
  Parse_BlockPositionAndLabel;
  nSrc.NextElementState;
- if (not fDiffuse) then Parse_BlockThesis;
+ if (not fDiffuse) then Parse_BlockThesis(false);
  while (nSrc.nState <> eEnd)
        and (nSrc.nElKind in [elCaseBlock,elSupposeBlock]) do
   case nSrc.nElKind of
@@ -1018,7 +1023,7 @@ begin
  if (not fDiffuse) then Parse_Thesis;
  nSrc.In_EndPos(CurPos);
  gPrBlockPtr^.ProcessEndPosition;
- if (fDiffuse) then Parse_BlockThesis;
+ if (fDiffuse) then Parse_BlockThesis(true);
  KillPBlock;
  nSrc.NextElementState;
 end; 
@@ -1078,7 +1083,7 @@ begin
  gPrBlockPtr^.CreateBlock(blProof);
  Parse_BlockPositionAndLabel;
  nSrc.NextElementState;
- Parse_BlockThesis;
+ Parse_BlockThesis(false);
  Parse_Reasoning(false);
  KillPBlock;
  nSrc.NextElementState;
@@ -1106,7 +1111,7 @@ begin
  Parse_BlockPositionAndLabel;
  nSrc.NextElementState;
  Parse_Reasoning(true);
- Parse_BlockThesis;
+ Parse_BlockThesis(true);
  KillPBlock;
  nSrc.NextElementState;
 end; { Parse_DiffuseReasoning }
