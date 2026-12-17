@@ -722,7 +722,7 @@ begin
          AdjustTrm(lCommTrm,lFunc1,lArgList2);
          lCommTrm1:=NewFuncTrm(lFunc1,CopyTermList(lArgList2));
          DisposeTrm(lCommTrm);
-         lCommTrm1^.TrmInfo:=TrmNbr;
+         lCommTrm1^.TrmInfo:=fTrm^.TrmInfo;
          TrmS[fTrm^.TrmInfo].EqClass^.NextTrm:=NewTrmList(lCommTrm1,nil);
         end;
        DisposeTrm(OrgTrm);
