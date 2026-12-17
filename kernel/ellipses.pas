@@ -442,6 +442,11 @@ end;
 
 var gLociNr:integer; // number of variable A
 
+{ The number of the locus that marks the places of the new variable.
+  No argument ($1, $2 of a defpred) has it, so LociToBoundVar changes
+  only these places. }
+const PlaceLocusNr = high(integer);
+
 procedure IncBoundVar(var fTrm: TrmPtr);
 begin
  with VarTrmPtr(fTrm)^ do
@@ -452,7 +457,7 @@ end;
 procedure LociToBoundVar(var fTrm: TrmPtr);
 begin
  with VarTrmPtr(fTrm)^ do
-  if TrmSort = ikTrmLocus then
+  if (TrmSort = ikTrmLocus) and (VarNr = PlaceLocusNr) then
    begin
     TrmSort:=ikTrmBound;
     VarNr:=gLociNr;
@@ -573,8 +578,8 @@ begin
          
    for i:=0 to ResultsCollection^.Count - 1 do
     begin         
-     PTermPair(ResultsCollection^.At(i))^.nTerm1^:=NewVarTrm(ikTrmLocus,gLociNr);
-     PTermPair(ResultsCollection^.At(i))^.nTerm2^:=NewVarTrm(ikTrmLocus,gLociNr);
+     PTermPair(ResultsCollection^.At(i))^.nTerm1^:=NewVarTrm(ikTrmLocus,PlaceLocusNr);
+     PTermPair(ResultsCollection^.At(i))^.nTerm2^:=NewVarTrm(ikTrmLocus,PlaceLocusNr);
     end;
    {$IFDEF DEBUG_ELLIPSES}
    InfoNewLine;
@@ -610,8 +615,8 @@ begin
    InfoString('New Type: '); InfoType(lTyp); InfoNewLine;
    {$ENDIF}      
    
-   lLeftList:=NewTrmList(lLeftGuardTrm, NewTrmList(NewVarTrm(ikTrmLocus,gLociNr),nil)); // t1 <= i;
-   lRightList:=NewTrmList(NewVarTrm(ikTrmLocus,gLociNr), NewTrmList(lRightGuardTrm,nil)); // i <= t2
+   lLeftList:=NewTrmList(lLeftGuardTrm, NewTrmList(NewVarTrm(ikTrmLocus,PlaceLocusNr),nil)); // t1 <= i;
+   lRightList:=NewTrmList(NewVarTrm(ikTrmLocus,PlaceLocusNr), NewTrmList(lRightGuardTrm,nil)); // i <= t2
    
    lLeftGuardFrm:=new(PredFrmPtr,Init(ikFrmPred,gBuiltIn[rqLessOrEqual],lLeftList));
    lRightGuardFrm:=new(PredFrmPtr,Init(ikFrmPred,gBuiltIn[rqLessOrEqual],lRightList));
