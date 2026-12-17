@@ -496,9 +496,17 @@ begin SchEqTrm:=false;
         if gFFuncSubst.HasInDom(Ord(fTrm2^.TrmSort),FuncNr) then
          begin
           if gFFuncSubst.Value(Ord(fTrm2^.TrmSort),FuncNr) = FuncTrmPtr(fTrm2)^.FuncNr then
-           if SchEqTrmList(FuncArgs,FuncTrmPtr(fTrm2)^.FuncArgs) then
-            SchEqTrm:=true
-           else gSchErrorNr:=28
+           begin
+            { The type of the actual term can depend on its arguments,
+              so it is checked at every place, not only at the first one. }
+            wTyp:=GetTrmType(fTrm2);
+            if not SchWidennings(wTyp,gCurSchTypes.Items^[FuncNr-1]) then
+             gSchErrorNr:=30
+            else if SchEqTrmList(FuncArgs,FuncTrmPtr(fTrm2)^.FuncArgs) then
+             SchEqTrm:=true
+            else gSchErrorNr:=28;
+            dispose(wTyp,Done);
+           end
           else gSchErrorNr:=29
          end
         else
