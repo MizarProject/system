@@ -129,7 +129,7 @@ var
   Definientia, EqDefinientia,ExDefinientia,gIdentifications, gReductions, gPropertiesList: MList;
 
 function EqualsExpansion(aDef: DefiniensPtr): EqualsDefPtr;
-function MakeDefiniens(Negated:boolean; fDef:DefPtr): FrmPtr;
+function MakeDefiniens(Negated,Conclusion:boolean; fDef:DefPtr): FrmPtr;
 function Matches(aWord:Lexem; aArgs:TrmList; aDef:DefiniensPtr):boolean;
 
 procedure CollectConstInTrm(var aTrm: TrmPtr);
@@ -215,7 +215,7 @@ begin
  dispose(Definiens,Done);
 end;
 
-function MakeDefiniens(Negated:boolean; fDef:DefPtr): FrmPtr;
+function MakeDefiniens(Negated,Conclusion:boolean; fDef:DefPtr): FrmPtr;
  var lFrm,lOtherGuard,dFrm:FrmPtr;
      z: integer;
 begin
@@ -224,6 +224,23 @@ begin
   if nPartialDefinientia.Count = 0 then
    begin dFrm:=FrmPtr(nOtherwise)^.CopyFormula;
      if Negated then dFrm:=NewNegDis(dFrm)
+   end
+  else if not Conclusion and (nOtherwise = nil) then
+   begin
+    { Without "otherwise" no case need hold. The disjunction of
+      "guard & definiens" built below implies the defined formula, but
+      it does not follow from it. Where the defined formula is assumed
+      (assume, given, take) use what follows from it: the conjunction
+      of "guard implies definiens" over all cases. }
+    dFrm:=NewVerum;
+    with nPartialDefinientia do
+     for z:=0 to Count-1 do
+      with PartDefPtr(Items^[z])^ do
+       begin
+        lFrm:=FrmPtr(nPartDefiniens)^.CopyFormula;
+        if Negated then lFrm:=NewNegDis(lFrm);
+        dFrm:=NewConj(dFrm,NewImpl(FrmPtr(nGuard)^.CopyFormula,lFrm));
+       end;
    end
   else
    begin dFrm:=NewNeg(NewVerum); lOtherGuard:=NewVerum;
@@ -254,7 +271,7 @@ end;
 function DefiniensObj.SpreadFrm(fArgs: TrmList; Negated,Conclusion: boolean):FrmPtr;
  var lFrm: FrmPtr;
 begin
- lFrm:=MakeDefiniens(Negated,Definiens);
+ lFrm:=MakeDefiniens(Negated,Conclusion,Definiens);
  if lFrm^.FrmSort = ikError then begin SpreadFrm:=NewInCorFrm; exit end;
  if Assumptions <> nil then
  if Conclusion then lFrm:=NewConj(Assumptions^.CopyFormula,lFrm)
