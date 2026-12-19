@@ -697,6 +697,11 @@ type
     constructor UNIEqClassTyps(fEqNr:integer; fTyp:TypPtr);
     constructor UNIFunc(FTrm1,FTrm2:TrmPtr);
     constructor UNIFrm(FFrm1,FFrm2:FrmPtr);
+    constructor UniFlexExpansion(fFrm1,fFrm2:FrmPtr);
+    constructor UniFlexInstances(fBody1,fBody2:ConjFrmPtr; fLeft1,fRight1,fLeft2,fRight2:TrmPtr;
+                                 fVarNr1,fVarNr2:integer);
+    constructor UniTrmInExpansion(fTrm1,fTrm2:TrmPtr);
+    constructor UniShifted(k:integer; fTrm1,fTrm2:TrmPtr);
     constructor UniEqClassAndFreeVar(fEq,fVarNr:integer);
     constructor UniAttrFrm(fFrm:FrmPtr; fSign:boolean);
     constructor COMPInstAsFalse(FFrm:FrmPtr);
@@ -740,6 +745,217 @@ var
   UnifBase: integer;
   FreeVarUnifs: TIntKeyCollection;
   ExGenerators: MCollection;
+
+{ Flex-conjunctions: their expansions are compared too (UniFlexExpansion).
+  The expansion of a flex-conjunction is "for i holds not (L <= i & i <= R & not F)". }
+
+type
+ FlexVarRec =
+  record
+   VarNr1,VarNr2: integer;
+   Left1,Right1,Left2,Right2: TrmPtr;
+  end;
+
+var
+  { the bound variables of the expansions being unified: gFlexVars[gFlexBase..gFlexTop-1] }
+  gFlexVars: array of FlexVarRec;
+  gFlexBase,gFlexTop: integer;
+  gBoundNr: integer;
+  gBoundFound: boolean;
+  gInstNr: integer;
+  gInstTrm: TrmPtr;
+
+procedure CheckBoundNr(var fTrm:TrmPtr);
+begin
+ if (fTrm^.TrmSort = ikTrmBound) and (VarTrmPtr(fTrm)^.VarNr = gBoundNr) then gBoundFound:=true;
+end;
+
+function HasBound(fTrm:TrmPtr; fNr:integer): boolean;
+begin
+ gBoundNr:=fNr; gBoundFound:=false;
+ WithinTerm(fTrm,CheckBoundNr);
+ HasBound:=gBoundFound;
+end;
+
+{ Whether the term has a binder of its own }
+function HasBinder(fTrm:TrmPtr): boolean;
+ var lTL: TrmList;
+begin HasBinder:=true;
+ case fTrm^.TrmSort of
+  ikTrmFraenkel,ikTrmChoice: exit;
+  ikTrmFunctor,ikTrmSchFunc,ikTrmAggreg,ikTrmSelector,ikTrmPrivFunc:
+   begin lTL:=FuncTrmPtr(fTrm)^.FuncArgs;
+    while lTL <> nil do
+     begin
+      if HasBinder(lTL^.XTrmPtr) then exit;
+      lTL:=lTL^.NextTrm;
+     end;
+   end;
+ end;
+ HasBinder:=false;
+end;
+
+{ fTrm with its one occurrence of the bound variable fNr replaced by fBy,
+  when fTrm is the variable plus something without it (i, a+i, i+a, (i+a)+b ...);
+  nil for any other term }
+function ShiftedTrm(fTrm:TrmPtr; fNr:integer; fBy:TrmPtr): TrmPtr;
+ var lFunc,k,lPlace,lNbr: integer;
+     lArgs,lTL: TrmList;
+     lNew,lRes: TrmPtr;
+begin ShiftedTrm:=nil;
+ case fTrm^.TrmSort of
+  ikTrmBound: if VarTrmPtr(fTrm)^.VarNr = fNr then ShiftedTrm:=CopyTerm(fBy);
+  ikTrmFunctor:
+   begin
+    if gBuiltIn[rqRealAdd] = 0 then exit;
+    AdjustTrm(fTrm,lFunc,lArgs);
+    if (lFunc <> gBuiltIn[rqRealAdd]) or (lArgs = nil) or (lArgs^.NextTrm = nil)
+       or (lArgs^.NextTrm^.NextTrm <> nil) then exit;
+    lTL:=FuncTrmPtr(fTrm)^.FuncArgs; k:=0; lNbr:=0; lPlace:=0;
+    while lTL <> nil do
+     begin
+      if HasBound(lTL^.XTrmPtr,fNr) then begin inc(lNbr); lPlace:=k end;
+      inc(k); lTL:=lTL^.NextTrm;
+     end;
+    if (lNbr <> 1) or (lPlace+2 < k) then exit;
+    lTL:=FuncTrmPtr(fTrm)^.FuncArgs;
+    for k:=1 to lPlace do lTL:=lTL^.NextTrm;
+    lNew:=ShiftedTrm(lTL^.XTrmPtr,fNr,fBy);
+    if lNew = nil then exit;
+    lRes:=CopyTerm(fTrm);
+    lTL:=FuncTrmPtr(lRes)^.FuncArgs;
+    for k:=1 to lPlace do lTL:=lTL^.NextTrm;
+    DisposeTrm(lTL^.XTrmPtr);
+    lTL^.XTrmPtr:=lNew;
+    ShiftedTrm:=lRes;
+   end;
+ end;
+end;
+
+procedure InstFlexVar(var fTrm:TrmPtr);
+begin
+ if fTrm^.TrmSort = ikTrmBound then
+  if VarTrmPtr(fTrm)^.VarNr = gInstNr then
+   begin DisposeTrm(fTrm);
+    fTrm:=gInstTrm;
+   end
+  else if VarTrmPtr(fTrm)^.VarNr > gInstNr then dec(VarTrmPtr(fTrm)^.VarNr);
+end;
+
+{ The body fFrm of an expansion for the value fBy of its bound variable fNr }
+function FlexInstance(fFrm:FrmPtr; fNr:integer; fBy:TrmPtr): FrmPtr;
+ var lFrm: FrmPtr;
+begin
+ lFrm:=fFrm^.CopyFormula;
+ gInstNr:=fNr; gInstTrm:=fBy;
+ WithinFormula(lFrm,InstFlexVar);
+ FlexInstance:=lFrm;
+end;
+
+{ The conjunction "L <= i & i <= R & not F" of the expansion of fFrm, and L and R }
+function FlexBody(fFrm:FrmPtr; var fLeft,fRight:TrmPtr): ConjFrmPtr;
+ var lFrm: FrmPtr;
+begin FlexBody:=nil;
+ lFrm:=FlexFrmPtr(fFrm)^.nExpansion;
+ if lFrm^.FrmSort <> ikFrmUniv then exit;
+ lFrm:=UnivFrmPtr(lFrm)^.Scope;
+ if lFrm^.FrmSort <> ikFrmNeg then exit;
+ lFrm:=NegFrmPtr(lFrm)^.NegArg;
+ if lFrm^.FrmSort <> ikFrmConj then exit;
+ with ConjFrmPtr(lFrm)^.Conjuncts do
+  begin
+   if (Count < 3) or (FrmPtr(Items^[0])^.FrmSort <> ikFrmPred)
+      or (FrmPtr(Items^[1])^.FrmSort <> ikFrmPred) then exit;
+   if PredFrmPtr(Items^[0])^.PredArgs = nil then exit;
+   fLeft:=PredFrmPtr(Items^[0])^.PredArgs^.XTrmPtr;
+   if (PredFrmPtr(Items^[1])^.PredArgs = nil) or (PredFrmPtr(Items^[1])^.PredArgs^.NextTrm = nil) then exit;
+   fRight:=PredFrmPtr(Items^[1])^.PredArgs^.NextTrm^.XTrmPtr;
+  end;
+ FlexBody:=ConjFrmPtr(lFrm);
+end;
+
+{ The value of a term whose class is that of a natural number }
+function NaturalValue(fTrm:TrmPtr; var fVal:integer): boolean;
+ var lCode: integer; lVal: int64;
+begin NaturalValue:=false;
+ if fTrm^.TrmSort <> ikTrmEqConst then exit;
+ with EqClassVal[VarTrmPtr(fTrm)^.VarNr] do
+  begin
+   if not Determined or not IsIntegerNumber(NumericValue) then exit;
+   { read into int64: Val into an integer does not report an overflow }
+   Val(NumericValue.Re.Num,lVal,lCode);
+   if (lCode <> 0) or (lVal < 0) or (lVal >= MaxInt-200) then exit;
+   fVal:=lVal;
+   NaturalValue:=true;
+  end;
+end;
+
+function ClassOfNumber(fVal:integer): integer;
+ var k: integer;
+begin ClassOfNumber:=0;
+ for k:=1 to EqClassNbr do
+  with EqClassVal[k] do
+   if Determined and IsEqWithInt(NumericValue,fVal) then
+    begin ClassOfNumber:=k;
+     exit
+    end;
+end;
+
+function TrmsCompareBound(fTL:TrmList; fNr:integer): boolean; forward;
+
+function TrmComparesBound(fTrm:TrmPtr; fNr:integer): boolean;
+ var lFunc: integer;
+     lArgs: TrmList;
+begin TrmComparesBound:=false;
+ case fTrm^.TrmSort of
+  ikTrmBound: TrmComparesBound:=VarTrmPtr(fTrm)^.VarNr = fNr;
+  ikTrmFunctor:
+   begin AdjustTrm(fTrm,lFunc,lArgs);
+    TrmComparesBound:=TrmsCompareBound(lArgs,fNr);
+   end;
+  ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector:
+   TrmComparesBound:=TrmsCompareBound(FuncTrmPtr(fTrm)^.FuncArgs,fNr);
+ end;
+end;
+
+function TrmsCompareBound(fTL:TrmList; fNr:integer): boolean;
+begin TrmsCompareBound:=true;
+ while fTL <> nil do
+  begin
+   if TrmComparesBound(fTL^.XTrmPtr,fNr) then exit;
+   fTL:=fTL^.NextTrm;
+  end;
+ TrmsCompareBound:=false;
+end;
+
+{ Whether UNIFrm of fFrm certainly compares an occurrence of the bound
+  variable fNr; false when in doubt }
+function ComparesBound(fFrm:FrmPtr; fNr:integer): boolean;
+ var lNr,i: integer;
+     lArgs: TrmList;
+begin ComparesBound:=false;
+ case fFrm^.FrmSort of
+  ikFrmNeg: ComparesBound:=ComparesBound(NegFrmPtr(fFrm)^.NegArg,fNr);
+  ikFrmConj:
+   with ConjFrmPtr(fFrm)^.Conjuncts do
+    for i:=0 to Count-1 do
+     if ComparesBound(FrmPtr(Items^[i]),fNr) then
+      begin ComparesBound:=true;
+       exit
+      end;
+  ikFrmUniv: ComparesBound:=ComparesBound(UnivFrmPtr(fFrm)^.Scope,fNr);
+  ikFrmPred:
+   begin AdjustFrm(PredFrmPtr(fFrm),lNr,lArgs);
+    ComparesBound:=TrmsCompareBound(lArgs,fNr);
+   end;
+  ikFrmAttr:
+   begin AdjustAttrFrm(PredFrmPtr(fFrm),lNr,lArgs);
+    ComparesBound:=TrmsCompareBound(lArgs,fNr);
+   end;
+  ikFrmSchPred,ikFrmPrivPred: ComparesBound:=TrmsCompareBound(PredFrmPtr(fFrm)^.PredArgs,fNr);
+  ikFrmQual: ComparesBound:=TrmComparesBound(QualFrmPtr(fFrm)^.QualTrm,fNr);
+ end;
+end;
 
 constructor InstCollection.UNITrmList(FTL1,FTL2:TrmList);
   var lInsts1: InstCollection;
@@ -957,9 +1173,152 @@ begin InitBottom;
        lInstColl.UNIFrm(FlexFrmPtr(FFrm1)^.nRightOrigFrm,FlexFrmPtr(FFrm2)^.nRightOrigFrm);
        JoinWith(@lInstColl);
       end;
+     { the ends may be equal while the formulas between them are not }
+     if Count<>0 then
+      begin
+       lInstColl.UniFlexExpansion(FFrm1,FFrm2);
+       JoinWith(@lInstColl);
+      end;
     end;
    else RunTimeError(2034);
   end;
+end;
+
+{ The substitutions that make the expansions of two flex-conjunctions
+  equivalent: F1(i) for i = L1..R1 and F2(j) for j = L2..R2 }
+constructor InstCollection.UniFlexExpansion(fFrm1,fFrm2:FrmPtr);
+ var lBody1,lBody2: ConjFrmPtr;
+     lLeft1,lRight1,lLeft2,lRight2: TrmPtr;
+     lVarNr1,lVarNr2,i: integer;
+     lCompares: boolean;
+     lInstColl: InstCollection;
+begin InitBottom;
+ lBody1:=FlexBody(fFrm1,lLeft1,lRight1);
+ lBody2:=FlexBody(fFrm2,lLeft2,lRight2);
+ if (lBody1 = nil) or (lBody2 = nil) then exit;
+ if lBody1^.Conjuncts.Count <> lBody2^.Conjuncts.Count then exit;
+ inc(BoundVarNbr);
+ lVarNr1:=BoundVarNbr;
+ lVarNr2:=lVarNr1-UnifBase;
+ lCompares:=false;
+ for i:=2 to lBody1^.Conjuncts.Count-1 do
+  if ComparesBound(FrmPtr(lBody1^.Conjuncts.Items^[i]),lVarNr1) then lCompares:=true;
+ if lCompares then InitTop
+ else
+  begin { nothing below ties the two variables together }
+   UNITrm(lLeft1,lLeft2);
+   lInstColl.UNITrm(lRight1,lRight2);
+   JoinWith(@lInstColl);
+  end;
+ if gFlexTop >= length(gFlexVars) then SetLength(gFlexVars,gFlexTop+8);
+ with gFlexVars[gFlexTop] do
+  begin
+   VarNr1:=lVarNr1; VarNr2:=lVarNr2;
+   Left1:=lLeft1; Right1:=lRight1; Left2:=lLeft2; Right2:=lRight2;
+  end;
+ inc(gFlexTop);
+ for i:=2 to lBody1^.Conjuncts.Count-1 do
+  begin
+   if Count = 0 then break;
+   lInstColl.UNIFrm(FrmPtr(lBody1^.Conjuncts.Items^[i]),FrmPtr(lBody2^.Conjuncts.Items^[i]));
+   JoinWith(@lInstColl);
+  end;
+ dec(gFlexTop);
+ dec(BoundVarNbr);
+ if Count = 0 then
+  UniFlexInstances(lBody1,lBody2,lLeft1,lRight1,lLeft2,lRight2,lVarNr1,lVarNr2);
+end;
+
+{ The same for expansions with numbers as limits, one instance after the
+  other (at most 101, as in ExpandFlex) }
+constructor InstCollection.UniFlexInstances(fBody1,fBody2:ConjFrmPtr; fLeft1,fRight1,fLeft2,fRight2:TrmPtr;
+                                            fVarNr1,fVarNr2:integer);
+ var lLeft1,lRight1,lLeft2,lRight2,n,k,i,lClass1,lClass2: integer;
+     lFrm1,lFrm2: FrmPtr;
+     lInstColl: InstCollection;
+begin InitBottom;
+ if not NaturalValue(fLeft1,lLeft1) or not NaturalValue(fRight1,lRight1)
+    or not NaturalValue(fLeft2,lLeft2) or not NaturalValue(fRight2,lRight2) then exit;
+ n:=lRight1-lLeft1;
+ if (n < 0) or (n > 100) or (lRight2-lLeft2 <> n) then exit;
+ InitTop;
+ for k:=0 to n do
+  begin
+   { without a class of the number nothing is known about it }
+   lClass1:=ClassOfNumber(lLeft1+k);
+   lClass2:=ClassOfNumber(lLeft2+k);
+   if (lClass1 = 0) or (lClass2 = 0) then
+    begin Done; InitBottom;
+     exit
+    end;
+   for i:=2 to fBody1^.Conjuncts.Count-1 do
+    begin
+     lFrm1:=FlexInstance(FrmPtr(fBody1^.Conjuncts.Items^[i]),fVarNr1,addr(ETrm[lClass1]));
+     lFrm2:=FlexInstance(FrmPtr(fBody2^.Conjuncts.Items^[i]),fVarNr2,addr(ETrm[lClass2]));
+     lInstColl.UNIFrm(lFrm1,lFrm2);
+     JoinWith(@lInstColl);
+     dispose(lFrm1,Done); dispose(lFrm2,Done);
+     if Count = 0 then exit;
+    end;
+  end;
+end;
+
+{ UNITrm of terms inside expansions, at least one of them with the variable
+  of an expansion: by their structure only (such a term has no class),
+  or by UniShifted }
+constructor InstCollection.UniTrmInExpansion(fTrm1,fTrm2:TrmPtr);
+ var k: integer;
+     lInstColl: InstCollection;
+begin InitBottom;
+ for k:=gFlexTop-1 downto gFlexBase do
+  begin
+   lInstColl.UniShifted(k,fTrm1,fTrm2);
+   UnionWith(@lInstColl);
+  end;
+ if fTrm1^.TrmSort <> fTrm2^.TrmSort then exit;
+ case fTrm1^.TrmSort of
+  ikTrmFunctor: lInstColl.UNIFunc(fTrm1,fTrm2);
+  ikTrmAggreg,ikTrmSchFunc,ikTrmPrivFunc,ikTrmSelector:
+   if FuncTrmPtr(fTrm1)^.FuncNr = FuncTrmPtr(fTrm2)^.FuncNr then
+    lInstColl.UNITrmList(FuncTrmPtr(fTrm1)^.FuncArgs,FuncTrmPtr(fTrm2)^.FuncArgs)
+   else exit;
+  ikTrmFraenkel: lInstColl.UNIFraenkelTrm(fTrm1,fTrm2);
+  ikTrmChoice: lInstColl.UNITyp(ChoiceTrmPtr(fTrm1)^.ChoiceTyp,ChoiceTrmPtr(fTrm2)^.ChoiceTyp);
+  else exit; { a variable of an expansion: only by UniShifted }
+ end;
+ UnionWith(@lInstColl);
+end;
+
+{ The terms i+a and j+b of two expansions, i = L1..R1 and j = L2..R2, are
+  equal for the corresponding i and j when L1+a = L2+b and R1+a = R2+b }
+constructor InstCollection.UniShifted(k:integer; fTrm1,fTrm2:TrmPtr);
+ var lLeft1,lRight1,lLeft2,lRight2: TrmPtr;
+     lInstColl: InstCollection;
+begin InitBottom;
+ with gFlexVars[k] do
+  begin
+   { the limits are put at the place of the variable: bound variables of
+     their own would need other numbers at another depth }
+   if (BoundVarNbr <> VarNr1) and (HasBinder(Left1) or HasBinder(Right1)
+       or HasBinder(Left2) or HasBinder(Right2)) then exit;
+   lLeft1:=ShiftedTrm(fTrm1,VarNr1,Left1);
+   lRight1:=ShiftedTrm(fTrm1,VarNr1,Right1);
+   lLeft2:=ShiftedTrm(fTrm2,VarNr2,Left2);
+   lRight2:=ShiftedTrm(fTrm2,VarNr2,Right2);
+  end;
+ if (lLeft1 <> nil) and (lRight1 <> nil) and (lLeft2 <> nil) and (lRight2 <> nil) then
+  begin
+   UNITrm(lLeft1,lLeft2);
+   if Count <> 0 then
+    begin
+     lInstColl.UNITrm(lRight1,lRight2);
+     JoinWith(@lInstColl);
+    end;
+  end;
+ if lLeft1 <> nil then DisposeTrm(lLeft1);
+ if lRight1 <> nil then DisposeTrm(lRight1);
+ if lLeft2 <> nil then DisposeTrm(lLeft2);
+ if lRight2 <> nil then DisposeTrm(lRight2);
 end;
 
 constructor InstCollection.UniEqClassAndFreeVar(fEq,fVarNr:integer);
@@ -1020,6 +1379,20 @@ constructor InstCollection.UNITrm(FTrm1,FTrm2:TrmPtr);
 var lTL,lUnifBase,lEq: integer;
     lInstColl: InstCollection;
 begin InitBottom;
+ if gFlexTop > gFlexBase then
+  begin
+   for lTL:=gFlexBase to gFlexTop-1 do
+    if HasBound(FTrm1,gFlexVars[lTL].VarNr1) or HasBound(FTrm2,gFlexVars[lTL].VarNr2) then
+     begin UniTrmInExpansion(FTrm1,FTrm2);
+      exit
+     end;
+   { the members of the classes have their own numbering of bound
+     variables: the variables of the expansions are hidden }
+   lEq:=gFlexBase; gFlexBase:=gFlexTop;
+   UNITrm(FTrm1,FTrm2);
+   gFlexBase:=lEq;
+   exit;
+  end;
  case FTrm1^.TrmSort of
   ikTrmFreeVar:
     begin lEq:=EqClassNr(Ftrm2);
