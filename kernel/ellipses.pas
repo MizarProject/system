@@ -152,7 +152,7 @@ begin
  lTrm1:=fPair^.nTerm1^;
  lTrm2:=fPair^.nTerm2^;
  case lTrm1^.TrmSort of
-  ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral: ;
+  ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral,ikTrmEllipsesVar: ;
   ikTrmFraenkel: ;
   ikTrmChoice:
    if lTrm1^.TrmSort = lTrm2^.TrmSort then
@@ -235,7 +235,7 @@ begin EllipsesEqTrm:=false;
  with TrmPtr(fTrm2)^ do
   if TrmSort=TrmPtr(fTrm1)^.TrmSort then
    case TrmSort of
-    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral:
+    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral,ikTrmEllipsesVar:
      with VarTrmPtr(fTrm2)^ do
       EllipsesEqTrm:=VarTrmPtr(fTrm1)^.VarNr=VarNr;
     ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector,ikTrmFunctor:
@@ -452,27 +452,12 @@ end;
 procedure LociToBoundVar(var fTrm: TrmPtr);
 begin
  with VarTrmPtr(fTrm)^ do
-  if TrmSort = ikTrmLocus then
+  if TrmSort = ikTrmEllipsesVar then
    begin
     TrmSort:=ikTrmBound;
     VarNr:=gLociNr;
    end;
 end;
-
-{
-procedure LociToBoundVarNew(var fTrm: TrmPtr);
-begin
- with VarTrmPtr(fTrm)^ do
-  case TrmSort of
-   ikTrmLocus:
-    begin
-     TrmSort:=ikTrmBound;
-     VarNr:=gLociNr;
-    end;
-   ikTrmBound: if VarNr >= gLociNr then inc(VarNr);
-  end;
-end;
-}
 
 function ProcessEllipses(fFrm1,fFrm2:FrmPtr; fConj:boolean):FrmPtr;
 var lPair:PTermPair;
@@ -573,8 +558,8 @@ begin
          
    for i:=0 to ResultsCollection^.Count - 1 do
     begin         
-     PTermPair(ResultsCollection^.At(i))^.nTerm1^:=NewVarTrm(ikTrmLocus,gLociNr);
-     PTermPair(ResultsCollection^.At(i))^.nTerm2^:=NewVarTrm(ikTrmLocus,gLociNr);
+     PTermPair(ResultsCollection^.At(i))^.nTerm1^:=NewVarTrm(ikTrmEllipsesVar,gLociNr);
+     PTermPair(ResultsCollection^.At(i))^.nTerm2^:=NewVarTrm(ikTrmEllipsesVar,gLociNr);
     end;
    {$IFDEF DEBUG_ELLIPSES}
    InfoNewLine;
@@ -610,8 +595,8 @@ begin
    InfoString('New Type: '); InfoType(lTyp); InfoNewLine;
    {$ENDIF}      
    
-   lLeftList:=NewTrmList(lLeftGuardTrm, NewTrmList(NewVarTrm(ikTrmLocus,gLociNr),nil)); // t1 <= i;
-   lRightList:=NewTrmList(NewVarTrm(ikTrmLocus,gLociNr), NewTrmList(lRightGuardTrm,nil)); // i <= t2
+   lLeftList:=NewTrmList(lLeftGuardTrm, NewTrmList(NewVarTrm(ikTrmEllipsesVar,gLociNr),nil)); // t1 <= i;
+   lRightList:=NewTrmList(NewVarTrm(ikTrmEllipsesVar,gLociNr), NewTrmList(lRightGuardTrm,nil)); // i <= t2
    
    lLeftGuardFrm:=new(PredFrmPtr,Init(ikFrmPred,gBuiltIn[rqLessOrEqual],lLeftList));
    lRightGuardFrm:=new(PredFrmPtr,Init(ikFrmPred,gBuiltIn[rqLessOrEqual],lRightList));
@@ -624,7 +609,7 @@ begin
    {$ENDIF}      
 
    if fConj then
-    begin 
+    begin
      lExpansion:=NewExpansion(lTyp,lLeftGuardFrm^.CopyFormula,lRightGuardFrm^.CopyFormula,NewNeg(lFrm1));
      WithinFormula(lExpansion,IncBoundVar);
      WithinFormula(lExpansion,LociToBoundVar);

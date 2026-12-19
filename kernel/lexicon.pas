@@ -37,6 +37,7 @@ const
   ikTrmSchFunc		= 'F'; // conflict in acc_han
   ikTrmAggreg 		= 'G';
   ikTrmPrivFunc		= 'H';
+  ikTrmEllipsesVar = 'I';
   ikTrmSubAgreg 	= 'J';
   ikTrmFunctor 		= 'K';
   ikTrmNumeral 		= 'N';

@@ -181,7 +181,7 @@ begin
  with fTrm^ do
   case TrmSort of
    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,
-   ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral: 
+   ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral,ikTrmEllipsesVar:
     with VarTrmPtr(fTrm)^ do
      begin  
       InfoWord(TrmSort,VarNr);

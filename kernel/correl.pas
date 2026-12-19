@@ -3404,7 +3404,7 @@ begin
     begin lTrm:=CopyTerm(QuaTrmPtr(fTrm)^.TrmProper);
      lRes:=NewQuaTrm(lTrm,QuaTrmPtr(fTrm)^.Qua^.CopyType);
     end;
-   ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmNumeral,ikTrmFreeVar,ikTrmLambdaVar:
+   ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmNumeral,ikTrmFreeVar,ikTrmLambdaVar,ikTrmEllipsesVar:
     with VarTrmPtr(fTrm)^ do
      lRes:=NewVarTrm(TrmSort,VarNr);
    ikTrmIt: lRes:=NewItTrm;
@@ -4136,7 +4136,7 @@ procedure WithinTrm(var fTrm:TrmPtr);
 begin
  with TrmPtr(fTrm)^ do
   case TrmSort of
-   ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmIt: WithinVar(fTrm);
+   ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmIt,ikTrmEllipsesVar: WithinVar(fTrm);
    ikTrmNumeral,ikError: ;
    ikTrmSchFunc,ikTrmAggreg,ikTrmFunctor,ikTrmSelector: WithinTrmList(FuncTrmPtr(fTrm)^.FuncArgs);
    ikTrmPrivFunc:

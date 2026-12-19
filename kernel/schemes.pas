@@ -301,10 +301,13 @@ begin SchEqFrm:=false;
      end;
     RemoveTermsFromTTColl;
    end;
-   ikFrmFlexConj: SchEqFrm:=
+   ikFrmFlexConj:
+    begin
+     SchEqFrm:=
      SchEqFrm(FlexFrmPtr(fFrm1)^.nLeftOrigFrm,FlexFrmPtr(fFrm2)^.nLeftOrigFrm) and
      SchEqFrm(FlexFrmPtr(fFrm1)^.nRightOrigFrm,FlexFrmPtr(fFrm2)^.nRightOrigFrm) and
      SchEqFrm(FlexFrmPtr(fFrm1)^.nExpansion,FlexFrmPtr(fFrm2)^.nExpansion);
+    end;
    ikError: SchEqFrm:=true;
    else RunTimeError(2449);
   end
@@ -642,6 +645,7 @@ procedure Schematize(const fSch:SchRefItem; const aSntList:MList);
  var lSntNr,ii: integer;
 begin
 {$IFDEF MDEBUG}
+infonewline;
 writeln(infofile,'------- Schematyzacja: ', Curpos.Line);
 {$ENDIF};
  MarkTermsInTTColl;
@@ -667,6 +671,7 @@ Infoformula(FrmPtr(fSch.SchProps.Items^[lSntNr])); infonewline;
 writeln(infofile,'zdanie 2');
 Infoformula(FrmPtr(aSntList.Items^[lSntNr])); infonewline;
 writeln(infofile,'*****************************');
+flush(infofile);
 {$ENDIF};
      RemoveTermsFromTTColl;
      exit;
