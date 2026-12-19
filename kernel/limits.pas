@@ -162,7 +162,7 @@ const
        Uzywana przez ANAL VARHAN
      }
 
-  MaxSchFuncNbr   =   10;
+  MaxSchFuncNbr   =   MaxFuncVarNbr;
      { Maksymalna ilosc funkcji schematowych w jednym schemacie.
        Przekroczenie powoduje odrzucenie schematu.
 
