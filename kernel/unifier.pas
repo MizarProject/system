@@ -259,10 +259,10 @@ begin EqClassNr:=0;
       for LT:=0 to EqList[expTrmPrivFunc][j]^.Count-1 do
       begin I:=1;
         lTL:=FuncTrmPtr(EqList[expTrmPrivFunc][j]^.Items^[LT])^.FuncArgs;
-        if FuncTrmPtr(FTrm)^.FuncNr<>FuncTrmPtr(EqList[expTrmPrivFunc][j]^.Items^[LT])^.FuncNr then goto 3;
+        if FuncTrmPtr(FTrm)^.FuncNr<>FuncTrmPtr(EqList[expTrmPrivFunc][j]^.Items^[LT])^.FuncNr then goto 5;
         while lTL<>nil do
          begin
-           if VarTrmPtr(lTL^.XTrmPtr)^.VarNr<>LTA[I] then goto 3;
+           if VarTrmPtr(lTL^.XTrmPtr)^.VarNr<>LTA[I] then goto 5;
            lTL:=lTL^.NextTrm; inc(I);
          end;
         EqClassNr:=J; exit;
