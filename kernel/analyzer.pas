@@ -537,7 +537,11 @@ begin S:=dPrimLength-L; gDefArgsError:=false;
    else begin CompError(108); exit end;
  CompatibleArgs:=true;
  {-----}
-{- gDefiniendumArgs:=nil; -}
+{ Poprzednia redefinicja lub notacja z tego samego bloku mogla zostawic
+  tu swoje argumenty (zuzywa je dopiero 'Compatibility', a wiec tylko
+  redefinicja z definiensem). Nie wolno ich mieszac z obecnymi.
+}
+ DisposeTrmList(gDefiniendumArgs); gDefiniendumArgs:=nil;
  for i:=L downto 1 do
   gDefiniendumArgs:=NewTrmList(CopyTerm(gSubstTrm[i]),gDefiniendumArgs);
 end;
@@ -624,15 +628,21 @@ begin
   begin Compatibility:=NewInCorFrm;  exit end;
  case ff of
   'M':
-   lDefiniendum:=
-    NewQualFrm(NewItTrm,
-     NewStandardTyp(ikTypMode,NewEmptyCluster,
-                    InstCluster(ItTyp^.UpperCluster,gDefiniendumArgs),
-                    gWhichOne,gDefiniendumArgs));
+   begin
+    with ConstrTypPtr(Constr[coMode].Items^[gWhichOne])^.nPrimaries do
+     gDefiniendumArgs:=ReNewArgs(Count,gDefiniendumArgs);
+    lDefiniendum:=
+     NewQualFrm(NewItTrm,
+      NewStandardTyp(ikTypMode,NewEmptyCluster,
+                     InstCluster(ItTyp^.UpperCluster,gDefiniendumArgs),
+                     gWhichOne,gDefiniendumArgs));
+   end;
   'K':
    with ConstrTypPtr(Constr[coFunctor].Items^[gWhichOne])^.nPrimaries do
     lDefiniendum:=NewEqFrm(NewItTrm,NewFuncTrm(gWhichOne,ReNewArgs(Count,gDefiniendumArgs)));
-  'R': lDefiniendum:=NewPredFrm(ikFrmPred,gWhichOne,gDefiniendumArgs,0);
+  'R':
+   with ConstrPtr(Constr[coPredicate].Items^[gWhichOne])^.nPrimaries do
+    lDefiniendum:=NewPredFrm(ikFrmPred,gWhichOne,ReNewArgs(Count,gDefiniendumArgs),0);
   'V':
    with ConstrTypPtr(Constr[ coAttribute].Items^[gWhichOne])^.nPrimaries do
     lDefiniendum:=NewPredFrm(ikFrmAttr,gWhichOne,ReNewArgs(Count,gDefiniendumArgs),0);
