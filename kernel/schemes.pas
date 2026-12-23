@@ -447,7 +447,11 @@ begin SchEqTrm:=false;
       lTrm:=CopyTerm(fTrm2);
       ThereAreBound:=false;
       WithinTerm(lTrm,SchRenBound);
-      if gFConstSubst.Items^[FuncNr] <> nil then
+      if ThereAreBound then
+       begin dispose(lTrm,Done);
+        gSchErrorNr:=27;
+       end
+      else if gFConstSubst.Items^[FuncNr] <> nil then
        begin
         if EqTrm(gFConstSubst.Items^[FuncNr],lTrm) then
          SchEqTrm:=true
@@ -456,11 +460,6 @@ begin SchEqTrm:=false;
        end
       else
        begin
-        if ThereAreBound then
-         begin dispose(lTrm,Done);
-          gSchErrorNr:=27;
-         end
-        else
          begin wTyp:=GetTrmType(lTrm);
           if SchWidennings(wTyp,gCurSchTypes.Items^[FuncNr-1]) then
            begin
