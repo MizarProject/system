@@ -956,6 +956,11 @@ begin InitBottom;
       begin
        lInstColl.UNIFrm(FlexFrmPtr(FFrm1)^.nRightOrigFrm,FlexFrmPtr(FFrm2)^.nRightOrigFrm);
        JoinWith(@lInstColl);
+       if Count<>0 then
+        begin
+         lInstColl.UNIFrm(FlexFrmPtr(FFrm1)^.nExpansion,FlexFrmPtr(FFrm2)^.nExpansion);
+         JoinWith(@lInstColl);
+        end;
       end;
     end;
    else RunTimeError(2034);

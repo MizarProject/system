@@ -571,7 +571,7 @@ begin
     begin
      YFormula(nLeftOrigFrm);
      YFormula(nRightOrigFrm);
-//       YFormula(nExpansion);
+     YFormula(nExpansion);
     end;
   ikFrmVerum,ikFrmError: ;
   else
