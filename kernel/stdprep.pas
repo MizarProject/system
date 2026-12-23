@@ -34,6 +34,7 @@ type
 // and used only for restoring parent after child block exit
    nInferConstNbr: integer;
    nLocFuncNbr: integer;
+   nLocPredNbr: integer;
    nPropNbr: integer;
    nLabNbr: integer;
 
@@ -67,6 +68,7 @@ type
 
    procedure StartBlockThesis; virtual;
    procedure FinishBlockThesis; virtual;
+   procedure ExpandEndedPrivates; virtual;
    procedure FinishMain; virtual;
    procedure FinishDefinition; virtual;
    procedure FinishRegistration; virtual;
@@ -113,6 +115,7 @@ type
    procedure FinishExemplifyingTerm; virtual;
    procedure FinishConstantDefinition; virtual;
    procedure FinishPrivFuncDefinition; virtual;
+   procedure FinishPrivPredDefinition; virtual;
    procedure StartIterEquality; virtual;
    procedure FinishIterEquality; virtual;
    procedure StartSchemeTypes; virtual;
@@ -140,6 +143,9 @@ uses mconsole,mizenv,inout,limits,xml_parser,xmldict,xmlpars,
      ,req_info,librenv
 {$ENDIF}                                         
 {$IFDEF MDEBUG},info,outinfo{$ENDIF};
+
+// the number of the private predicates (defpred) that can be used
+var gLocPredCount: integer;
 
 (********** Standard overloaded stuff **********)
 
@@ -206,6 +212,7 @@ begin
  nVarNbr:= 0;
  nInferConstNbr:= -1;  // safety
  nLocFuncNbr:= -1;  // safety
+ nLocPredNbr:= -1;  // safety
  nPropNbr:= -1;  // safety
  nLabNbr:=-1;  // safety
  nLabel:=0;
@@ -227,6 +234,7 @@ begin
   nVarNbr:= GetPrevious^.nVarNbr;
   InferConstDef.Mark(GetPrevious^.nInferConstNbr);
   GetPrevious^.nLocFuncNbr:= LocFuncDef.Count;
+  GetPrevious^.nLocPredNbr:= gLocPredCount;
   GetPrevious^.nPropNbr:= Propositions^.Count;
   GetPrevious^.nLabNbr:= Propositions^.Labeled.fCount;
  end;
@@ -246,6 +254,7 @@ begin
  begin
   GetPrevious^.nInferConstNbr:= -1;
   GetPrevious^.nLocFuncNbr:= -1;
+  GetPrevious^.nLocPredNbr:= -1;
   GetPrevious^.nPropNbr:= -1;
   GetPrevious^.nLabNbr:= -1;
  end;
@@ -479,6 +488,22 @@ begin
 {$ENDIF}
 end;
 
+// The numbers of the defpreds and deffuncs of a block are used again
+// after it, so in the inference constants that stay they are replaced
+// by their expansions (for the thesis see ExpandEndedPrivates).
+procedure ExpandPrivatesInConsts(aInferConstNbr,aLocPredNbr,aLocFuncNbr: integer);
+ var I: integer; lTrm: TrmPtr; lTyp: TypPtr;
+begin
+ gKeptLocPredNbr:=aLocPredNbr; gKeptLocFuncNbr:=aLocFuncNbr;
+ for I:=aInferConstNbr to InferConstDef.Count-1 do
+  with ConstDefPtr(InferConstDef.Items^[I])^ do
+  begin
+   lTrm:=fDef; fDef:=CopyExpTrm(lTrm); DisposeTrm(lTrm);
+   lTyp:=fTyp; fTyp:=CopyExpTyp(lTyp); dispose(lTyp,Done);
+  end;
+ gKeptLocPredNbr:=0; gKeptLocFuncNbr:=0;
+end;
+
 procedure StdBlockObj.FinishBlock;
 var k,i:integer;
 begin
@@ -490,7 +515,13 @@ begin
 // this cleans the reserved block label too, if any
  Propositions^.FreePropsAndLabs(GetPrevious^.nPropNbr,
                                GetPrevious^.nLabNbr);
+ if (nBlockKind in [blDiffuse,blDefinition,blRegistration]) and
+    ((nBlockKind = blDiffuse) or (LocFuncDef.Count > GetPrevious^.nLocFuncNbr)
+     or (gLocPredCount > GetPrevious^.nLocPredNbr)) then
+  ExpandPrivatesInConsts(GetPrevious^.nInferConstNbr,
+                         GetPrevious^.nLocPredNbr,GetPrevious^.nLocFuncNbr);
  LocFuncDef.FreeItemsFrom(GetPrevious^.nLocFuncNbr);
+ gLocPredCount:=GetPrevious^.nLocPredNbr;
  inherited FinishBlock;
 end;
 
@@ -1254,6 +1285,7 @@ begin
   end;}
  Propositions := new(PropListPtr, Init(MaxLabNbr));
  LocFuncDef.Init(MaxFuncVarNbr);
+ gLocPredCount:=0;
  InLibraries(OnlyTheorems);
 end;
 
@@ -1290,6 +1322,21 @@ begin nStartPos := CurPos; end;
 //         count for each InferConst and disposed them accordingly
 procedure StdBlockObj.StartBlockThesis;
 begin
+end;
+
+// The thesis of a diffuse block, read at its end, can have private
+// functors and predicates of this block and of the blocks in it, which
+// have ended and whose numbers can be used again. They are replaced by
+// their expansions, before their numbers are used to find their types.
+procedure StdBlockObj.ExpandEndedPrivates;
+ var lFrm: FrmPtr;
+begin
+ gKeptLocPredNbr:=GetPrevious^.nLocPredNbr;
+ gKeptLocFuncNbr:=GetPrevious^.nLocFuncNbr;
+ lFrm:=gPrep^.nLastFormula;
+ gPrep^.nLastFormula:=CopyExpFrm(lFrm);
+ dispose(lFrm,Done);
+ gKeptLocPredNbr:=0; gKeptLocFuncNbr:=0;
 end;
 
 procedure StdBlockObj.FinishBlockThesis;
@@ -1404,6 +1451,11 @@ begin with gPrep^ do
   nLastTerm:= nil;
   nLastType:= nil;
  end;
+end;
+
+procedure StdItemObj.FinishPrivPredDefinition;
+begin
+ inc(gLocPredCount);
 end;
 
 procedure StdItemObj.StartIterEquality;
