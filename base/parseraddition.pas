@@ -269,6 +269,7 @@ type
    procedure ProcessContradiction; virtual;
 
    procedure ProcessNegative; virtual;
+   procedure ProcessNegativeRightSide; virtual;
 
    procedure ProcessNegation; virtual;
    procedure FinishQualifyingFormula; virtual;
@@ -2581,6 +2582,15 @@ end;
 procedure extSubexpObj.ProcessNegative;
 begin
  gLastFormula:=new(NegativeFormulaPtr,Init(CurPos,gLastFormula));
+end;
+
+// `does not` before the second or a later predicate of a chain:
+// the negation must replace the predicate in the list of the chain,
+// gLastFormula alone is not used by FinishMultiPredicativeFormula
+procedure extSubexpObj.ProcessNegativeRightSide;
+begin
+ ProcessNegative;
+ nMultiPredicateList.Items^[nMultiPredicateList.Count-1]:=gLastFormula;
 end;
 
 procedure extSubexpObj.ProcessNegation;

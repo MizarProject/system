@@ -918,10 +918,7 @@ begin
   lExpr:=ExpPtr(Argumenty.Items^[0]);
   lNeg:=lExpr^.ExpSort = ikFrmNeg;
   if lNeg then
-   begin
     lExpr:=NegativeFormulaPtr(lExpr)^.NegArg;
-    dispose(ExpPtr(Argumenty.Items^[0]));
-   end;
   with PredicateFormulaPtr(lExpr)^ do
    begin
     lTrmList:=AnalyzeTermList(Argumenty);
@@ -947,10 +944,7 @@ begin
     lExpr:=ExpPtr(Argumenty.Items^[i]);
     lNeg:=lExpr^.ExpSort = ikFrmNeg;
     if lNeg then
-     begin
       lExpr:=NegativeFormulaPtr(lExpr)^.NegArg;
-      dispose(ExpPtr(Argumenty.Items^[i]));
-     end;
     with PredicateFormulaPtr(lExpr)^ do
      begin
       rTrmList:=AnalyzeTermList(Argumenty);
