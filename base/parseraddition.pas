@@ -2513,7 +2513,9 @@ procedure extSubexpObj.FinishRightSideOfPredicativeFormula;
      lLeftArgsNbr,lFormatNr: integer;
      lFrm:FormulaPtr;
 begin
- lFrm:=gLastFormula;
+ // the previous predicate of the chain; gLastFormula can be a formula
+ // read inside its right arguments or an incorrect formula
+ lFrm:=FormulaPtr(nMultiPredicateList.Items^[nMultiPredicateList.Count-1]);
  if lFrm^.nFormulaSort = wsNegatedFormula then
    lFrm:=NegativeFormulaPtr(lFrm)^.nArg;
  lLeftArgsNbr:=RightSideOfPredicativeFormulaPtr(lFrm)^.nRightArgs^.Count;
