@@ -1300,9 +1300,10 @@ begin
      lVarKind:=FreeVar;
      if lVarNr <> 0 then
       begin
+       // a variable of the list being reserved: number 0, as after error 140
        if gReservedVar[lVarNr].nPending then
-         Error(aTermPos,160);
-       lSerialNr:=gReservedVar[lVarNr].nResVarNr;
+         Error(aTermPos,160)
+       else lSerialNr:=gReservedVar[lVarNr].nResVarNr;
       end
      else Error(aTermPos,140);
    end;
@@ -1878,6 +1879,11 @@ begin
    if lVarNr = 0 then
     begin
       Error(nSegmPos,140);
+    end
+   else if gReservedVar[lVarNr].nPending then
+    begin
+      Error(nSegmPos,160);
+      lVarNr:=0;
     end;
    MSVariablePtr(nIdentifier)^.nSerialNr:=lVarNr;
    gVariable[gVarNbr].nSerialNr:=lVarNr;
