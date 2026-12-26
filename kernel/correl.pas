@@ -3782,7 +3782,7 @@ begin EqTrm:=false;
  with TrmPtr(fTrm2)^ do
   if TrmSort=TrmPtr(fTrm1)^.TrmSort then
    case TrmSort of
-    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral:
+    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral,ikTrmEllipsesVar:
      with VarTrmPtr(fTrm2)^ do
       EqTrm:=VarTrmPtr(fTrm1)^.VarNr=VarNr;
     ikTrmInfConst:
@@ -3840,7 +3840,7 @@ begin StrictEqTrm:=false;
  with TrmPtr(fTrm2)^ do
   if TrmSort=TrmPtr(fTrm1)^.TrmSort then
    case TrmSort of
-    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral:
+    ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmLambdaVar,ikTrmNumeral,ikTrmEllipsesVar:
      with VarTrmPtr(fTrm2)^ do
       StrictEqTrm:=VarTrmPtr(fTrm1)^.VarNr=VarNr;
     ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector,ikTrmFunctor:

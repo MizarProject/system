@@ -687,6 +687,7 @@ type
   object(PreInstCollection)
    { konstruktory dla list podstawien }
     constructor UNITrm(FTrm1,FTrm2:TrmPtr);
+    constructor UNITrmClasses(FTrm1,FTrm2:TrmPtr);
     constructor UNIFraenkelTrm(FTrm1,FTrm2:TrmPtr);
     constructor UNITrmList(FTL1,FTL2:TrmList);
     constructor UNIAttr(aAttr1,aAttr2:AttrPtr);
@@ -740,6 +741,119 @@ var
   UnifBase: integer;
   FreeVarUnifs: TIntKeyCollection;
   ExGenerators: MCollection;
+
+const
+  UNITrmMemoAfter = 20000;
+  UNITrmMemoSize = 4096;
+
+type
+  PUNITrmMemo = ^TUNITrmMemo;
+  TUNITrmMemo =
+   record
+    nNext: PUNITrmMemo;
+    nTrm1,nTrm2: TrmPtr;
+    nUnifBase,nBoundVarNbr: integer;
+    nColl: InstCollection;
+   end;
+
+var
+  gUNITrmCalls: integer = 0;
+  gBoundVarWrites: integer = 0;
+  gUNITrmMemo: array[0..UNITrmMemoSize-1] of PUNITrmMemo;
+
+// Whether the results of UNITrm for the term may be remembered
+function MemoTrm(fTrm:TrmPtr): boolean;
+ var lTL: TrmList;
+begin MemoTrm:=false;
+ case fTrm^.TrmSort of
+  ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmNumeral:
+   MemoTrm:=true;
+  ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector,ikTrmFunctor:
+   begin
+    lTL:=FuncTrmPtr(fTrm)^.FuncArgs;
+    while lTL <> nil do
+     begin
+      if not MemoTrm(lTL^.XTrmPtr) then exit;
+      lTL:=lTL^.NextTrm;
+     end;
+    if fTrm^.TrmSort = ikTrmPrivFunc then
+     MemoTrm:=MemoTrm(LocFuncTrmPtr(fTrm)^.FuncExp)
+    else MemoTrm:=true;
+   end;
+ end;
+end;
+
+// Terms accepted by MemoTrm that are the same in all their parts
+function SameTrm(fTrm1,fTrm2:TrmPtr): boolean;
+ var lTL1,lTL2: TrmList;
+begin SameTrm:=false;
+ if fTrm1^.TrmSort <> fTrm2^.TrmSort then exit;
+ case fTrm1^.TrmSort of
+  ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmNumeral:
+   SameTrm:=VarTrmPtr(fTrm1)^.VarNr = VarTrmPtr(fTrm2)^.VarNr;
+  ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector,ikTrmFunctor:
+   begin
+    if FuncTrmPtr(fTrm1)^.FuncNr <> FuncTrmPtr(fTrm2)^.FuncNr then exit;
+    lTL1:=FuncTrmPtr(fTrm1)^.FuncArgs;
+    lTL2:=FuncTrmPtr(fTrm2)^.FuncArgs;
+    while (lTL1 <> nil) and (lTL2 <> nil) do
+     begin
+      if not SameTrm(lTL1^.XTrmPtr,lTL2^.XTrmPtr) then exit;
+      lTL1:=lTL1^.NextTrm;
+      lTL2:=lTL2^.NextTrm;
+     end;
+    if (lTL1 <> nil) or (lTL2 <> nil) then exit;
+    if fTrm1^.TrmSort = ikTrmPrivFunc then
+     SameTrm:=SameTrm(LocFuncTrmPtr(fTrm1)^.FuncExp,LocFuncTrmPtr(fTrm2)^.FuncExp)
+    else SameTrm:=true;
+   end;
+ end;
+end;
+
+function HashTrm(fTrm:TrmPtr): longword;
+ var lTL: TrmList;
+     h: qword;
+begin
+ h:=ord(fTrm^.TrmSort);
+ case fTrm^.TrmSort of
+  ikTrmLocus,ikTrmBound,ikTrmConstant,ikTrmInfConst,ikTrmEqConst,ikTrmFreeVar,ikTrmNumeral:
+   h:=(h*131+qword(VarTrmPtr(fTrm)^.VarNr and $7FFFFFFF)) mod 1000003;
+  ikTrmSchFunc,ikTrmAggreg,ikTrmPrivFunc,ikTrmSelector,ikTrmFunctor:
+   begin
+    h:=(h*131+qword(FuncTrmPtr(fTrm)^.FuncNr and $7FFFFFFF)) mod 1000003;
+    lTL:=FuncTrmPtr(fTrm)^.FuncArgs;
+    while lTL <> nil do
+     begin
+      h:=(h*131+HashTrm(lTL^.XTrmPtr)) mod 1000003;
+      lTL:=lTL^.NextTrm;
+     end;
+   end;
+ end;
+ HashTrm:=h;
+end;
+
+procedure InitUNITrmMemo;
+ var i: integer;
+     lItem,lNext: PUNITrmMemo;
+begin
+ gUNITrmCalls:=0;
+ for i:=0 to UNITrmMemoSize-1 do
+  begin
+   lItem:=gUNITrmMemo[i];
+   gUNITrmMemo[i]:=nil;
+   while lItem <> nil do
+    begin lNext:=lItem^.nNext;
+     DisposeTrm(lItem^.nTrm1);
+     DisposeTrm(lItem^.nTrm2);
+     if (lItem^.nColl.Status = Generator) and (lItem^.nColl.Count > 0) then
+      begin lItem^.nColl.Status:=Regular;
+       lItem^.nColl.Done;
+      end;
+     dispose(lItem);
+     lItem:=lNext;
+    end;
+  end;
+end;
 
 constructor InstCollection.UNITrmList(FTL1,FTL2:TrmList);
   var lInsts1: InstCollection;
@@ -936,6 +1050,7 @@ begin InitBottom;
      begin
        inc(BoundVarNbr);
        BoundVar[BoundVarNbr]:=UnivFrmPtr(FFrm2)^.Quantified;
+       inc(gBoundVarWrites);
        lInstColl.UNIFrm(UnivFrmPtr(FFrm1)^.Scope,UnivFrmPtr(FFrm2)^.Scope);
        JoinWith(@lInstColl);
        dec(BoundVarNbr);
@@ -1021,7 +1136,70 @@ begin mizassert(2599,fTrm2^.TrmSort = ikTrmFraenkel);
    end;
 end;
 
+// UNITrm compares a term with every member of a class, and so do the calls
+// for the arguments: the number of calls grows with the power of the depth
+// of the term, while only few of them are different (51 million calls of
+// 104 kinds for one step with a nested flex formula). After UNITrmMemoAfter
+// calls in one unification the results are remembered. The result depends
+// on the terms, UnifBase and BoundVarNbr only: the classes do not change
+// during a unification and FreeVarUnifs is a cache. A call that sets
+// BoundVar, an overflow and terms with a Fraenkel or a choice term are not
+// remembered. The remembered collection has the status Generator, so its
+// items stay the property of the memory, as with FreeVarUnifs.
 constructor InstCollection.UNITrm(FTrm1,FTrm2:TrmPtr);
+ var lHash,lWrites: integer;
+     lItem: PUNITrmMemo;
+begin
+ if gUNITrmCalls < UNITrmMemoAfter then
+  begin inc(gUNITrmCalls);
+   UNITrmClasses(FTrm1,FTrm2);
+   exit;
+  end;
+ if LatOvfl or not MemoTrm(FTrm1) or not MemoTrm(FTrm2) then
+  begin UNITrmClasses(FTrm1,FTrm2);
+   exit;
+  end;
+ lHash:=(qword(HashTrm(FTrm1))*31+HashTrm(FTrm2)+qword(UnifBase+1)*7+BoundVarNbr) mod UNITrmMemoSize;
+ lItem:=gUNITrmMemo[lHash];
+ while lItem <> nil do
+  begin
+   if (lItem^.nUnifBase = UnifBase) and (lItem^.nBoundVarNbr = BoundVarNbr) and
+      SameTrm(lItem^.nTrm1,FTrm1) and SameTrm(lItem^.nTrm2,FTrm2) then
+    begin
+     if lItem^.nColl.Count = 0 then
+      begin InitBottom;
+       Status:=lItem^.nColl.Status;
+      end
+     else Self:=lItem^.nColl;
+     exit;
+    end;
+   lItem:=lItem^.nNext;
+  end;
+ lWrites:=gBoundVarWrites;
+ UNITrmClasses(FTrm1,FTrm2);
+ if nOverflow or LatOvfl or (gBoundVarWrites <> lWrites) then exit;
+ new(lItem);
+ lItem^.nTrm1:=CopyTerm(FTrm1);
+ lItem^.nTrm2:=CopyTerm(FTrm2);
+ lItem^.nUnifBase:=UnifBase;
+ lItem^.nBoundVarNbr:=BoundVarNbr;
+ if Count = 0 then
+  begin lItem^.nColl.InitBottom;
+   lItem^.nColl.Status:=Status;
+  end
+ else if Status = Top then lItem^.nColl.InitTop
+ else
+  begin
+   if Status = Generator then ReNew;
+   Status:=Generator;
+   lItem^.nColl.InitBottom;
+   lItem^.nColl:=Self;
+  end;
+ lItem^.nNext:=gUNITrmMemo[lHash];
+ gUNITrmMemo[lHash]:=lItem;
+end;
+
+constructor InstCollection.UNITrmClasses(FTrm1,FTrm2:TrmPtr);
 var lTL,lUnifBase,lEq: integer;
     lInstColl: InstCollection;
 begin InitBottom;
@@ -2281,6 +2459,7 @@ writeln(InfoFile,'Checking for Unification  (Unifiable) ------------------: ');
  FreeVarType.Init(4);
  UnifBase:=0;
  FreeVarUnifs.Init(EqClassNbr,MaxInstTrmNbr);
+ InitUNITrmMemo;
  ExGenerators.Init(EqClassNbr,MaxInstTrmNbr);
  InitVarBase:=InitFreeVarBase;
  SetVarInTrm:=SetFreeVarInTrm;
@@ -2360,6 +2539,7 @@ end;
  FreeBasic.Done;
  FreeVarType.Done;
  FreeVarUnifs.Done;
+ InitUNITrmMemo;
  gLatStatus:=Generator;
  ExGenerators.Done;
  FreeVarType.Done;
@@ -2384,6 +2564,7 @@ InfoFormula(lFrm); InfoNewline;
    FreeVarType.Init(4);
    UnifBase:=0;
    FreeVarUnifs.Init(EqClassNbr,MaxInstTrmNbr);
+ InitUNITrmMemo;
    ExGenerators.Init(EqClassNbr,MaxInstTrmNbr);
    InitVarBase:=InitFreeVarBase;
    SetVarInTrm:=SetFreeVarInTrm;
@@ -2448,6 +2629,7 @@ lInstColl.InfoLatColl;
    FreeBasic.Done;
    FreeVarType.Done;
    FreeVarUnifs.Done; mizassert(2550,FreeVarUnifs.Count=0);
+   InitUNITrmMemo;
    gLatStatus:=Generator;
    ExGenerators.Done;
    FreeVarType.Done;

@@ -459,6 +459,167 @@ begin
    end;
 end;
 
+// The body of the expansion against the right formula.
+// ProcessEllipses puts the variable only at the collected places. The parts
+// that are not collected (the expansion of a private functor, an inner flex
+// formula with its expansion and limits, the clusters of a choice term,
+// a private predicate against its expansion) would keep the text of the left
+// formula. Here all parts are walked: every difference must be the pair of
+// the limits and gets the variable; another difference is an error.
+
+var gLeftLimit,gRightLimit: TrmPtr;
+
+function GeneralizeTyp(fTyp,aTyp:TypPtr):boolean; forward;
+
+function TrmListLength(fList:TrmList):integer;
+var n:integer;
+begin
+ n:=0;
+ while fList <> nil do begin inc(n); fList:=fList^.NextTrm end;
+ TrmListLength:=n;
+end;
+
+function GeneralizeTrm(var fTrm:TrmPtr; aTrm:TrmPtr):boolean; forward;
+
+function GeneralizeTrmList(fList,aList:TrmList):boolean;
+begin
+ GeneralizeTrmList:=false;
+ while (fList <> nil) and (aList <> nil) do
+  begin
+   if not GeneralizeTrm(fList^.XTrmPtr,aList^.XTrmPtr) then exit;
+   fList:=fList^.NextTrm; aList:=aList^.NextTrm;
+  end;
+ GeneralizeTrmList:=fList = aList;
+end;
+
+function GeneralizeTrm(var fTrm:TrmPtr; aTrm:TrmPtr):boolean;
+var lSamePriv:boolean;
+begin
+ GeneralizeTrm:=false;
+ if fTrm^.TrmSort = ikTrmEllipsesVar then
+  begin GeneralizeTrm:=StrictEqTrm(aTrm,gRightLimit); exit end;
+ if StrictEqTrm(fTrm,gLeftLimit) and StrictEqTrm(aTrm,gRightLimit) then
+  begin
+   fTrm:=NewVarTrm(ikTrmEllipsesVar,gLociNr);
+   GeneralizeTrm:=true;
+   exit;
+  end;
+ if StrictEqTrm(fTrm,aTrm) then
+  begin GeneralizeTrm:=true; exit end;
+ // a private functor against another term: its expansion
+ lSamePriv:=(fTrm^.TrmSort = ikTrmPrivFunc) and (aTrm^.TrmSort = ikTrmPrivFunc);
+ if lSamePriv then
+  lSamePriv:=(FuncTrmPtr(fTrm)^.FuncNr = FuncTrmPtr(aTrm)^.FuncNr) and
+    (TrmListLength(FuncTrmPtr(fTrm)^.FuncArgs) = TrmListLength(FuncTrmPtr(aTrm)^.FuncArgs));
+ if not lSamePriv then
+  begin
+   if aTrm^.TrmSort = ikTrmPrivFunc then
+    begin GeneralizeTrm:=GeneralizeTrm(fTrm,LocFuncTrmPtr(aTrm)^.FuncExp); exit end;
+   if fTrm^.TrmSort = ikTrmPrivFunc then
+    begin
+     fTrm:=LocFuncTrmPtr(fTrm)^.FuncExp;
+     GeneralizeTrm:=GeneralizeTrm(fTrm,aTrm);
+     exit;
+    end;
+  end;
+ if fTrm^.TrmSort <> aTrm^.TrmSort then exit;
+ case fTrm^.TrmSort of
+  ikTrmSchFunc,ikTrmAggreg,ikTrmSelector,ikTrmFunctor:
+   if FuncTrmPtr(fTrm)^.FuncNr = FuncTrmPtr(aTrm)^.FuncNr then
+    GeneralizeTrm:=GeneralizeTrmList(FuncTrmPtr(fTrm)^.FuncArgs,FuncTrmPtr(aTrm)^.FuncArgs);
+  ikTrmPrivFunc:
+   if GeneralizeTrmList(FuncTrmPtr(fTrm)^.FuncArgs,FuncTrmPtr(aTrm)^.FuncArgs) then
+    GeneralizeTrm:=GeneralizeTrm(LocFuncTrmPtr(fTrm)^.FuncExp,LocFuncTrmPtr(aTrm)^.FuncExp);
+  ikTrmChoice:
+   GeneralizeTrm:=GeneralizeTyp(ChoiceTrmPtr(fTrm)^.ChoiceTyp,ChoiceTrmPtr(aTrm)^.ChoiceTyp);
+ end;
+end;
+
+function GeneralizeCluster(fClu,aClu:AttrCollectionPtr):boolean;
+var i:integer;
+begin
+ GeneralizeCluster:=false;
+ if fClu^.Count <> aClu^.Count then exit;
+ for i:=0 to fClu^.Count-1 do
+  begin
+   if (AttrPtr(fClu^.Items^[i])^.fAttrNr <> AttrPtr(aClu^.Items^[i])^.fAttrNr) or
+      (AttrPtr(fClu^.Items^[i])^.fNeg <> AttrPtr(aClu^.Items^[i])^.fNeg) then exit;
+   if not GeneralizeTrmList(AttrPtr(fClu^.Items^[i])^.fAttrArgs,
+                            AttrPtr(aClu^.Items^[i])^.fAttrArgs) then exit;
+  end;
+ GeneralizeCluster:=true;
+end;
+
+function GeneralizeTyp(fTyp,aTyp:TypPtr):boolean;
+begin
+ GeneralizeTyp:=false;
+ if fTyp^.TypSort <> aTyp^.TypSort then exit;
+ if not (fTyp^.TypSort in [ikTypMode,ikTypStruct]) then
+  begin GeneralizeTyp:=true; exit end; // an error type
+ if fTyp^.ModNr <> aTyp^.ModNr then exit;
+ if not GeneralizeCluster(fTyp^.LowerCluster,aTyp^.LowerCluster) then exit;
+ if not GeneralizeCluster(fTyp^.UpperCluster,aTyp^.UpperCluster) then exit;
+ GeneralizeTyp:=GeneralizeTrmList(fTyp^.ModArgs,aTyp^.ModArgs);
+end;
+
+function GeneralizeFrm(var fFrm:FrmPtr; aFrm:FrmPtr):boolean;
+var lSamePriv:boolean;
+    lFrm:FrmPtr;
+    k:integer;
+begin
+ GeneralizeFrm:=false;
+ // a private predicate against another formula: its expansion
+ lSamePriv:=(fFrm^.FrmSort = ikFrmPrivPred) and (aFrm^.FrmSort = ikFrmPrivPred);
+ if lSamePriv then
+  lSamePriv:=(PredFrmPtr(fFrm)^.PredNr = PredFrmPtr(aFrm)^.PredNr) and
+    (TrmListLength(PredFrmPtr(fFrm)^.PredArgs) = TrmListLength(PredFrmPtr(aFrm)^.PredArgs));
+ if not lSamePriv then
+  begin
+   if aFrm^.FrmSort = ikFrmPrivPred then
+    begin GeneralizeFrm:=GeneralizeFrm(fFrm,LocPredFrmPtr(aFrm)^.PredExp); exit end;
+   if fFrm^.FrmSort = ikFrmPrivPred then
+    begin
+     fFrm:=LocPredFrmPtr(fFrm)^.PredExp;
+     GeneralizeFrm:=GeneralizeFrm(fFrm,aFrm);
+     exit;
+    end;
+  end;
+ if fFrm^.FrmSort <> aFrm^.FrmSort then exit;
+ case fFrm^.FrmSort of
+  ikFrmVerum,ikFrmThesis,ikFrmError: GeneralizeFrm:=true;
+  ikFrmNeg: GeneralizeFrm:=GeneralizeFrm(NegFrmPtr(fFrm)^.NegArg,NegFrmPtr(aFrm)^.NegArg);
+  ikFrmConj:
+   begin
+    if ConjFrmPtr(fFrm)^.Conjuncts.Count <> ConjFrmPtr(aFrm)^.Conjuncts.Count then exit;
+    for k:=0 to ConjFrmPtr(fFrm)^.Conjuncts.Count-1 do
+     begin
+      lFrm:=FrmPtr(ConjFrmPtr(fFrm)^.Conjuncts.Items^[k]);
+      if not GeneralizeFrm(lFrm,FrmPtr(ConjFrmPtr(aFrm)^.Conjuncts.Items^[k])) then exit;
+      ConjFrmPtr(fFrm)^.Conjuncts.Items^[k]:=lFrm;
+     end;
+    GeneralizeFrm:=true;
+   end;
+  ikFrmQual:
+   if GeneralizeTrm(QualFrmPtr(fFrm)^.QualTrm,QualFrmPtr(aFrm)^.QualTrm) then
+    GeneralizeFrm:=GeneralizeTyp(QualFrmPtr(fFrm)^.QualTyp,QualFrmPtr(aFrm)^.QualTyp);
+  ikFrmPred,ikFrmSchPred,ikFrmAttr:
+   if PredFrmPtr(fFrm)^.PredNr = PredFrmPtr(aFrm)^.PredNr then
+    GeneralizeFrm:=GeneralizeTrmList(PredFrmPtr(fFrm)^.PredArgs,PredFrmPtr(aFrm)^.PredArgs);
+  ikFrmPrivPred:
+   if GeneralizeTrmList(PredFrmPtr(fFrm)^.PredArgs,PredFrmPtr(aFrm)^.PredArgs) then
+    GeneralizeFrm:=GeneralizeFrm(LocPredFrmPtr(fFrm)^.PredExp,LocPredFrmPtr(aFrm)^.PredExp);
+  ikFrmUniv:
+   if GeneralizeTyp(UnivFrmPtr(fFrm)^.Quantified,UnivFrmPtr(aFrm)^.Quantified) then
+    GeneralizeFrm:=GeneralizeFrm(UnivFrmPtr(fFrm)^.Scope,UnivFrmPtr(aFrm)^.Scope);
+  ikFrmFlexConj:
+   if GeneralizeFrm(FlexFrmPtr(fFrm)^.nLeftOrigFrm,FlexFrmPtr(aFrm)^.nLeftOrigFrm) and
+      GeneralizeFrm(FlexFrmPtr(fFrm)^.nRightOrigFrm,FlexFrmPtr(aFrm)^.nRightOrigFrm) and
+      GeneralizeTrm(FlexFrmPtr(fFrm)^.nLeftTrm,FlexFrmPtr(aFrm)^.nLeftTrm) and
+      GeneralizeTrm(FlexFrmPtr(fFrm)^.nRightTrm,FlexFrmPtr(aFrm)^.nRightTrm) then
+    GeneralizeFrm:=GeneralizeFrm(FlexFrmPtr(fFrm)^.nExpansion,FlexFrmPtr(aFrm)^.nExpansion);
+ end;
+end;
+
 function ProcessEllipses(fFrm1,fFrm2:FrmPtr; fConj:boolean):FrmPtr;
 var lPair:PTermPair;
 var i:integer;
@@ -560,6 +721,13 @@ begin
     begin         
      PTermPair(ResultsCollection^.At(i))^.nTerm1^:=NewVarTrm(ikTrmEllipsesVar,gLociNr);
      PTermPair(ResultsCollection^.At(i))^.nTerm2^:=NewVarTrm(ikTrmEllipsesVar,gLociNr);
+    end;
+   gLeftLimit:=lLeftGuardTrm;
+   gRightLimit:=lRightGuardTrm;
+   if not GeneralizeFrm(lFrm1,fFrm2) then
+    begin
+     Error(CurPos,285); // too many differences
+     exit;
     end;
    {$IFDEF DEBUG_ELLIPSES}
    InfoNewLine;
