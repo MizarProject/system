@@ -131,6 +131,34 @@ begin
    Abs:=a;
 end;
 
+// Two canonical integers of at most 17 digits ('0', or digits without a
+// leading zero, with '-' before a value other than zero) are computed in
+// int64. All other strings go the long way.
+function SmallNum(const a: string; var v: int64): boolean;
+var i,l,f: integer;
+begin
+   SmallNum:=false;
+   l:=length(a); f:=1;
+   if (l>0) and (a[1]='-') then f:=2;
+   if (l<f) or (l-f+1>17) then exit;
+   if (a[f]='0') and (l>1) then exit;
+   v:=0;
+   for i:=f to l do
+   begin
+      if not (a[i] in ['0'..'9']) then exit;
+      v:=v*10+(ord(a[i])-ord('0'));
+   end;
+   if f=2 then v:=-v;
+   SmallNum:=true;
+end;
+
+function SmallStr(v: int64): string;
+var s: string;
+begin
+   str(v,s);
+   SmallStr:=s;
+end;
+
 function _leq(a,b :string):boolean;
 var i,x,y,z:integer;
 begin
@@ -331,7 +359,7 @@ begin
 end;
 
 function _Div(a,b : string):string;
-var z,c,i:integer; s,r,rs : string;b_GPC:boolean;
+var z,c,i:integer; s,r,rs : string;b_GPC:boolean; sx,sy: int64;
 
    procedure gets;
    var j : integer;
@@ -356,6 +384,12 @@ var z,c,i:integer; s,r,rs : string;b_GPC:boolean;
    end; { gets }
 
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+      if (sx>=0) and (sy>=0) then
+      begin
+	 if sy=0 then _Div:='0' else _Div:=SmallStr(sx div sy);
+	 exit;
+      end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'_Div(',a,',',b,')');
    {$ENDIF}
@@ -386,8 +420,14 @@ begin
 end;
 
 function _Mod(a,b : string):string;
-var r : string;
+var r : string; sx,sy: int64;
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+      if (sx>=0) and (sy>=0) then
+      begin
+	 if sy=0 then _Mod:=SmallStr(sx) else _Mod:=SmallStr(sx mod sy);
+	 exit;
+      end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'_Mod(',a,',',b,')');
    {$ENDIF}
@@ -401,8 +441,16 @@ begin
 end;
 
 function GCD(a,b:string):string;
-label ex;var a1,b1,p,r:string;
+label ex;var a1,b1,p,r:string; sx,sy,sz: int64;
  begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+   begin
+      if sx<0 then sx:=-sx;
+      if sy<0 then sy:=-sy;
+      while sy<>0 do begin sz:=sx mod sy; sx:=sy; sy:=sz end;
+      GCD:=SmallStr(sx);
+      exit;
+   end;
    a1:=a; b1:=b;
    {$IFDEF DEBUGNUM}
     writeln(infofile,'GCD(',a1,',',b1,')');
@@ -440,8 +488,13 @@ var a1,b1,r:string;
 end;
 
 function Add(a,b :string ):string;
-label ex; var r : string;
+label ex; var r : string; sx,sy: int64;
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+   begin
+      Add:=SmallStr(sx+sy);
+      exit;
+   end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'Add(',a,',',b,')');
    {$ENDIF}
@@ -462,8 +515,13 @@ begin
 end;
 
 function Sub(a,b :string ):string;
-label ex; var r : string;
+label ex; var r : string; sx,sy: int64;
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+   begin
+      Sub:=SmallStr(sx-sy);
+      exit;
+   end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'Sub(',a,',',b,')');
    {$ENDIF}
@@ -484,8 +542,14 @@ begin
 end;
 
 function Mul(a,b :string ):string;
-label ex; var r : string;
+label ex; var r : string; sx,sy: int64;
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+      if (sx>=-3037000499) and (sx<=3037000499) and (sy>=-3037000499) and (sy<=3037000499) then
+      begin
+	 Mul:=SmallStr(sx*sy);
+	 exit;
+      end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'Mul(',a,',',b,')');
    {$ENDIF}
@@ -505,8 +569,13 @@ begin
 end;
 
 function DivA(a,b :string ):string;
-label ex; var r : string;
+label ex; var r : string; sx,sy: int64;
 begin
+   if SmallNum(a,sx) and SmallNum(b,sy) then
+   begin
+      if sy=0 then DivA:='0' else DivA:=SmallStr(sx div sy);
+      exit;
+   end;
    {$IFDEF DEBUGNUM}
    writeln(infofile,'DivA(',a,',',b,')');
    {$ENDIF}
