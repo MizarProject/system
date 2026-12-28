@@ -285,6 +285,7 @@ type
    procedure ProcessNot; virtual;
    procedure ProcessDoesNot; virtual;
    procedure ProcessNegative; virtual;
+   procedure ProcessNegativeRightSide; virtual;
 
 { Jest to tymczasowe rozwiazanie, generowanie ExpNode'ow jest takie,
   ze nie ma mozliwosci obsluzenia jednolicie negacji.
@@ -513,6 +514,8 @@ procedure SubexpObj.ProcessNot; begin end;
 procedure SubexpObj.ProcessDoesNot; begin end;
 
 procedure SubexpObj.ProcessNegative; begin end;
+
+procedure SubexpObj.ProcessNegativeRightSide; begin end;
 
 procedure SubexpObj.ProcessNegation; begin end;
 

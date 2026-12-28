@@ -774,7 +774,7 @@ begin
      if CurWord.Kind in [PredicateSymbol,sy_Equal] then
       begin
        CompleteRightSideOfThePredicativeFormula(CurWord.Nr);
-       gSubexpPtr^.ProcessNegative;
+       gSubexpPtr^.ProcessNegativeRightSide;
       end
      else
       begin
